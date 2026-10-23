@@ -1,0 +1,11 @@
+:8080 {
+    handle /ws {
+        reverse_proxy http://xray:10001
+    }
+    handle {
+        respond 404
+    }
+    log {
+        level INFO
+    }
+}

@@ -1,0 +1,61 @@
+name: beacon-tunnel-local
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      GAME_HOST: localhost
+      EXIT_HOST: exit
+    ports:
+      - "3000:3000"
+    networks: [beacon]
+
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [server, exit]
+    volumes:
+      - ./edge/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - edge_data:/data
+      - edge_config:/config
+    ports:
+      - "8443:8443"
+    networks: [beacon]
+
+  exit:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [xray]
+    volumes:
+      - ./exit/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - exit_data:/data
+      - exit_config:/config
+    ports:
+      - "8080:8080"
+    networks: [beacon]
+
+  xray:
+    image: ghcr.io/xtls/xray-core:latest
+    restart: unless-stopped
+    volumes:
+      - ./exit/xray.generated.json:/etc/xray/config.json:ro
+    command: ["-config", "/etc/xray/config.json"]
+    networks: [beacon]
+
+networks:
+  beacon:
+    driver: bridge
+
+volumes:
+  edge_data:
+  edge_config:
+  exit_data:
+  exit_config:
