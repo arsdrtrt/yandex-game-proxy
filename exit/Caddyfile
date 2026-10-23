@@ -1,0 +1,22 @@
+# Exit Caddy: TLS#2, exposes only /ws, forwards to Xray.
+
+{$EXIT_HOST:exit1.example.org} {
+    handle /ws {
+        reverse_proxy 127.0.0.1:10001 {
+            header_up Connection {http.request.header.Connection}
+            header_up Upgrade {http.request.header.Upgrade}
+            transport http {
+                dial_timeout 10s
+                response_header_timeout 15s
+            }
+        }
+    }
+    handle {
+        respond 404
+    }
+    log {
+        output stdout
+        format console
+        level INFO
+    }
+}

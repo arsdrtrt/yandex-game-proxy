@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: server (typecheck + build + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+      - name: Install
+        run: npm install
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm run test
+
+  boundaries:
+    name: architectural boundaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AGENTS.md and routers exist
+        run: |
+          test -f AGENTS.md || { echo "missing AGENTS.md"; exit 1; }
+          test -f CLAUDE.md || { echo "missing CLAUDE.md"; exit 1; }
+          test -f .github/copilot-instructions.md || { echo "missing copilot-instructions.md"; exit 1; }
+          echo "agent docs OK"
+
+      - name: No data-plane proxy code in server/src/
+        run: |
+          if grep -rE "http-proxy|createProxyServer|socks-proxy-agent|net\.connect\(" \
+                  server/src --include="*.ts" 2>/dev/null; then
+            echo "ERROR: data-plane code in server/src/ — belongs in edge/ or exit/"
+            exit 1
+          fi
+          echo "OK: no data-plane code in server/src/"
+
+      - name: No TLS verification bypass
+        run: |
+          if grep -rE "insecureSkipVerify[[:space:]]*:[[:space:]]*true|rejectUnauthorized[[:space:]]*:[[:space:]]*false|allowInsecure[[:space:]]*:[[:space:]]*true|skip-cert-verify" \
+                  --include="*.ts" --include="*.js" --include="*.json" . 2>/dev/null \
+             | grep -v node_modules; then
+            echo "ERROR: TLS verification bypass found"
+            exit 1
+          fi
+          echo "OK: no TLS bypass"

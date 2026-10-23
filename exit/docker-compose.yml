@@ -1,0 +1,18 @@
+services:
+  xray:
+    image: ghcr.io/xtls/xray-core:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./xray.json:/etc/xray/config.json:ro
+    command: ["-config", "/etc/xray/config.json"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+    environment:
+      EXIT_HOST: ${EXIT_HOST:?EXIT_HOST required}

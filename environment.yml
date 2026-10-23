@@ -1,0 +1,11 @@
+name: beacon-tunnel
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  # Node.js 20 LTS (даёт node, npm, npx)
+  - nodejs=20
+  # Python-инструменты для репозитория (линтеры, pre-commit)
+  - python=3.11
+  - pre-commit
+  - yamllint
