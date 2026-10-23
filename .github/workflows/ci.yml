@@ -70,10 +70,12 @@ jobs:
       - name: Agent docs present
         run: |
           set -e
-          for f in AGENTS.md CLAUDE.md \
+                    for f in AGENTS.md CLAUDE.md \
                    .github/copilot-instructions.md \
                    docs/DECISIONS.md docs/STATE.md \
-                   docs/PROJECT.md docs/CONVENTIONS.md; do
+                   docs/PROJECT.md docs/CONVENTIONS.md \
+                   docs/ARCHITECTURE.md docs/ROADMAP.md \
+                   docs/CLIENT_OS.md docs/IFRAME_YANDEX.md; do
             test -f "$f" || { echo "::error::missing $f"; exit 1; }
           done
           echo "✅ agent docs present"
