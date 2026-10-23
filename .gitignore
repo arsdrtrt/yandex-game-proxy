@@ -16,3 +16,4 @@ coverage/
 *.pem
 *.key
 !.gitkeep
+*.bak
