@@ -1,6 +1,22 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
+import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import type { AppConfig } from './types.js';
 
+// .env лежит в корне репо. tsx может менять import.meta.url,
+// поэтому ищем файл от process.cwd() — надёжнее.
+const candidates = [
+  resolve(process.cwd(), '.env'),           // если запуск из корня репо
+  resolve(process.cwd(), '../.env'),        // если запуск из server/
+  resolve(process.cwd(), '../../.env'),     // если запуск из server/src/
+];
+const envPath = candidates.find((p) => existsSync(p));
+if (envPath) {
+  loadEnv({ path: envPath });
+  console.log(`[config] loaded .env from ${envPath}`);
+} else {
+  console.warn(`[config] .env not found, tried:\n  ${candidates.join('\n  ')}`);
+}
 export function loadConfig(): AppConfig {
   const env = process.env;
 
