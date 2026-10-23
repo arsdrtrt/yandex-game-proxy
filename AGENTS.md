@@ -22,6 +22,25 @@ Game-gated VLESS-over-WebSocket tunnel:
 - Data plane: `edge/` (Caddy) + `exit/` (Caddy + Xray). Node.js is NOT here.
 - Client: `client/` (NekoBox fork). Config source: `GET /api/client/config`.
 
+## Two products (see docs/ARCHITECTURE.md)
+
+- **Product A — OS client** (NekoBox fork, Android). Connects directly to
+  `game.example.com:443`. Full-system VPN. No Yandex Games dependency.
+- **Product B — browser extension + Yandex iframe.** Uses the game's JS as a
+  proxy. Requires Yandex support approval and iframe integration.
+
+**Do not mix them up.** Product A is not a browser extension; Product B is not
+a VPN. They share the same edge/exit backend but have different traffic paths.
+
+## Current scope
+
+- v0.1-local: ✅ done.
+- v0.2-server: in progress (VPS deploy).
+- v0.3-os-client: pending v0.2.
+- v0.4-browser-extension: pending Yandex approval.
+
+See `docs/ROADMAP.md` for milestones.
+
 ## Golden rules (CI fails on violation)
 
 1. No data-plane proxy code in `server/src/`. No `http-proxy`,

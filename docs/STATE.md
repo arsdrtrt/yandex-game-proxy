@@ -1,57 +1,33 @@
-# Project state
-
-_Last updated: 2026-01-01 by bootstrap.sh_
-
-
-
 ## ✅ Works
 
-- Bootstrap выполнен, репо инициализировано (main).
-- server/: typecheck проходит, 4/4 теста проходят.
-- server/: GET /healthz возвращает `{"ok":true,"ts":<ms>}`.
-- server/: GET /api/client/config выдаёт валидный vless:// URL (проверено curl).
-- server/: .env загружается из корня репо (robust cwd discovery в config.ts).
-- server/: fastify 5.x, cors 10.x, npm audit — 0 vulnerabilities.
-- server/: `npm start` → `dist/src/index.js` (соответствует tsconfig rootDir).
-- server/: `npm test` → `tsx --test test/*.test.ts` (оболочка раскрывает глоб, CI-совместимо).
-- CI: server + boundaries + infra зелёные на main; commitlint на PR.
-- .env с реальными секретами сгенерирован (PROXY_SECRET, EXIT_UUID, PLAYER_SIGN_SECRET).
-- **Локальный сквозной туннель работает**: curl через socks5 → vless → edge → exit → xray → ifconfig.me.
-- `docker compose up` поднимает 4 сервиса (server, edge, exit, xray) без ручных шагов.
-- `make tunnel-up` / `tunnel-status` / `local-url` — рабочие.
-- `make tunnel-config` генерирует `exit/xray.generated.json` из `.env`.
-- Bootstrap выполнен, репо инициализировано.
-- server/: typecheck + 4/4 tests + audit 0 + работает через edge.
-- **Локальный сквозной туннель доказан:**
-  - `curl -x socks5h://127.0.0.1:1080 https://ifconfig.me` → реальный IP
-  - `docker compose stop xray` → curl падает (туннель не работает)
-  - `docker compose start xray` → curl возвращает IP (через туннель)
-  - Логи edge: `status:101`, `size:5060` для `/tunnel/<SECRET>`
-- `make tunnel-up` / `tunnel-config` / `tunnel-status` / `local-url` — работают.
-- Вся цепочка в Docker: 4 контейнера (server, edge, exit, xray).
+- **Milestone v0.1-local (2026-10-23, commit `02a8581`):** local end-to-end
+  tunnel works. CI green. All 4 containers up. Traffic flows through the full
+  chain (proven: 101 + 5KB in edge log + stop/start xray).
+- ... (остальное из прошлой версии)
 
+## 🐛 Known issues
 
-## 🚧 In progress
-
-- (nothing)
+- ... (остальное)
+- Yandex Games iframe integration: **not yet approved by support**. Required
+  for Product B (browser extension).
+- Product A (NekoBox fork): **not started**. Depends on v0.2 (real VPS).
 
 ## ⏭️ Next up
 
-1. VPS: exit-нода (Hetzner/DigitalOcean), реальный домен, Let's Encrypt.
-2. VPS: edge-нода, реальный домен, `wss://`.
-3. Сквозной тест с реального устройства (не localhost).
-4. NekoBox форк с предустановленным профилем.
-## 🐛 Known issues
-- GAME_HOST/EXIT_HOST — плейсхолдеры; нужны реальные домены для VPS.
-- Локальный тест без TLS (`security=none`); на VPS — `security=tls` через Caddy.
-- GAME_HOST/EXIT_HOST — плейсхолдеры, нужны реальные домены для VPS.
-- Локальный тест без TLS (`security=none`).
-- На macOS локальный тест иногда флапает (Docker Desktop), на Linux VPS не будет.
-- Нет тестов на `/api/client/config` с реальным `requireSignature=true` (но они есть с `false`).
-- NekoBox-форк не начат.
+### v0.2 — server on VPS
+1. Choose VPS provider (Hetzner / DO / Vultr).
+2. Buy domain, set DNS A records for `game.` and `exit1.`.
+3. Deploy exit node (`deploy-exit.sh`), verify `curl https://exit1/ws` → 404.
+4. Deploy edge (`deploy-edge.sh`), TLS#1 via Let's Encrypt.
+5. End-to-end from real device (Hiddify), `ifconfig.me` = exit IP.
 
-## 🐛 Known issues
+### v0.3 — OS client (parallel after v0.2)
+6. Fork NekoBox, rebrand, pre-provision profile.
+7. Build APK, sign, install on Android.
+8. One-tap connect, `ifconfig.me` = exit IP.
 
-- GAME_HOST=game.example.com в .env — плейсхолдер, нужен реальный домен.
-- EXIT_HOST=exit1.example.org — плейсхолдер, exit-нода ещё не поднята.
-- Нет теста на GET /api/client/config (только health + auth).
+### v0.4 — browser extension
+9. Deploy game on our domain (iframe-ready).
+10. Submit iframe integration request to Yandex support.
+11. Implement extension + game `postMessage` bridge.
+12. Verify: browser traffic through game JS to edge.
