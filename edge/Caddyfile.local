@@ -1,0 +1,18 @@
+:8443 {
+    handle /healthz {
+        reverse_proxy server:3000
+    }
+    handle /api/* {
+        reverse_proxy server:3000
+    }
+    handle /tunnel/* {
+        rewrite * /ws
+        reverse_proxy http://exit:8080
+    }
+    handle {
+        respond 404
+    }
+    log {
+        level INFO
+    }
+}
