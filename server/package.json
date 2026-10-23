@@ -10,7 +10,7 @@
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
     "start": "node dist/src/index.js",
-    "test": "tsx --test 'test/**/*.test.ts'"
+    "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
