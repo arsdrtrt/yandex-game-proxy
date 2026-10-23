@@ -9,57 +9,174 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # ─────────────────────────────────────────────────────────
+  # 1. Server: install, audit, typecheck, build, test
+  # ─────────────────────────────────────────────────────────
   server:
-    name: server (typecheck + build + test)
+    name: server
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: server/package-lock.json
-      - name: Install
-        run: npm install
+
+      - name: Install (clean, matches lockfile)
+        run: npm ci
+
+      - name: Audit (fail on high/critical)
+        run: npm audit --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
+
       - name: Build
         run: npm run build
-      - name: Test
-        run: npm run test
 
+      - name: Verify build artifact
+        run: |
+          set -e
+          test -f dist/src/index.js || {
+            echo "::error::build did not produce dist/src/index.js"
+            exit 1
+          }
+          echo "✅ build artifact OK"
+
+      - name: Test
+        run: npm test
+
+  # ─────────────────────────────────────────────────────────
+  # 2. Boundaries: architectural + security rules
+  # ─────────────────────────────────────────────────────────
   boundaries:
-    name: architectural boundaries
+    name: boundaries
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
-      - name: AGENTS.md and routers exist
+      - name: Agent docs present
         run: |
-          test -f AGENTS.md || { echo "missing AGENTS.md"; exit 1; }
-          test -f CLAUDE.md || { echo "missing CLAUDE.md"; exit 1; }
-          test -f .github/copilot-instructions.md || { echo "missing copilot-instructions.md"; exit 1; }
-          echo "agent docs OK"
+          set -e
+          for f in AGENTS.md CLAUDE.md \
+                   .github/copilot-instructions.md \
+                   docs/DECISIONS.md docs/STATE.md \
+                   docs/PROJECT.md docs/CONVENTIONS.md; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          echo "✅ agent docs present"
 
-      - name: No data-plane proxy code in server/src/
+      - name: Routers reference AGENTS.md
         run: |
-          if grep -rE "http-proxy|createProxyServer|socks-proxy-agent|net\.connect\(" \
-                  server/src --include="*.ts" 2>/dev/null; then
-            echo "ERROR: data-plane code in server/src/ — belongs in edge/ or exit/"
+          set -e
+          grep -q 'AGENTS.md' CLAUDE.md
+          grep -q 'AGENTS.md' .github/copilot-instructions.md
+          echo "✅ routers reference AGENTS.md"
+
+      - name: No data-plane code in server/src/
+        run: |
+          set -e
+          if grep -rnE \
+              "http-proxy|createProxyServer|socks-proxy-agent|net\.connect\(|net\.createServer" \
+              server/src --include="*.ts" 2>/dev/null; then
+            echo "::error::data-plane code in server/src — belongs in edge/ or exit/"
             exit 1
           fi
-          echo "OK: no data-plane code in server/src/"
+          echo "✅ no data-plane code in server/src/"
 
       - name: No TLS verification bypass
         run: |
-          if grep -rE "insecureSkipVerify[[:space:]]*:[[:space:]]*true|rejectUnauthorized[[:space:]]*:[[:space:]]*false|allowInsecure[[:space:]]*:[[:space:]]*true|skip-cert-verify" \
-                  --include="*.ts" --include="*.js" --include="*.json" . 2>/dev/null \
-             | grep -v node_modules; then
-            echo "ERROR: TLS verification bypass found"
+          set -e
+          if grep -rnE \
+              "insecureSkipVerify[[:space:]]*:[[:space:]]*true|rejectUnauthorized[[:space:]]*:[[:space:]]*false|allowInsecure[[:space:]]*:[[:space:]]*true|skip-cert-verify" \
+              --include="*.ts" --include="*.js" --include="*.json" \
+              --exclude-dir=node_modules --exclude-dir=.git \
+              . 2>/dev/null; then
+            echo "::error::TLS verification bypass detected"
             exit 1
           fi
-          echo "OK: no TLS bypass"
+          echo "✅ no TLS bypass"
+
+      - name: .env not tracked in git
+        run: |
+          set -e
+          if git ls-files --error-unmatch .env 2>/dev/null; then
+            echo "::error::.env is tracked — remove it and rotate secrets"
+            exit 1
+          fi
+          echo "✅ .env not tracked"
+
+      - name: .env.example exists
+        run: |
+          set -e
+          test -f .env.example
+          echo "✅ .env.example present"
+
+  # ─────────────────────────────────────────────────────────
+  # 3. Infra configs (Xray, Caddy, compose)
+  # ─────────────────────────────────────────────────────────
+  infra:
+    name: infra
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: exit/xray.json is valid JSON
+        run: |
+          set -e
+          node -e "JSON.parse(require('fs').readFileSync('exit/xray.json','utf8'))"
+          echo "✅ exit/xray.json OK"
+
+      - name: Caddyfiles present
+        run: |
+          set -e
+          test -f edge/Caddyfile
+          test -f exit/Caddyfile
+          echo "✅ Caddyfiles present"
+
+      - name: exit/docker-compose.yml is valid YAML
+        run: |
+          set -e
+          python3 -c "import yaml; yaml.safe_load(open('exit/docker-compose.yml'))"
+          echo "✅ docker-compose.yml OK"
+
+  # ─────────────────────────────────────────────────────────
+  # 4. Commit messages (Conventional Commits, PR only)
+  # ─────────────────────────────────────────────────────────
+  commitlint:
+    name: commit messages
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install commitlint
+        run: |
+          npm install --no-save --no-package-lock \
+            @commitlint/cli@19 @commitlint/config-conventional@19
+
+      - name: Validate commits in PR
+        run: |
+          npx commitlint \
+            --from "${{ github.event.pull_request.base.sha }}" \
+            --to   "${{ github.event.pull_request.head.sha }}" \
+            --verbose
